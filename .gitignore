@@ -4,3 +4,4 @@ __pycache__/
 *.onnx
 runs/
 .DS_Store
+!models/*.onnx

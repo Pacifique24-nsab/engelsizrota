@@ -8,14 +8,18 @@ Kırıkkale Üniversitesi · Gazi AI Tech 2026 Final · Akıllı Şehirler
 ## Nasıl kullanılır / How to use
 1. Bağlantıyı Chrome'da açın (telefon, iPad, dizüstü, MacBook — hepsi çalışır).
 2. **Kamera kaynağı:** “Bu cihazın kamerası” → kullanmak istediğiniz kamerayı seçin.
-3. **Aktif ML / AI Motoru:** “Bu cihazda (COCO-SSD · GPU / WebGL)”.
+3. **Aktif ML / AI Motoru** — üç seçenek:
+   - **Bu cihazda · YOLOE (33 engel türü + dış hat)** — varsayılan. Merdiven, bordür, çukur/bozuk zemin, koni, bariyer,
+     direk, araç, insan… Sunucu gerekmez; model bir kez iner (telefon/tablet: nano ≈11 MB, bilgisayar: small ≈41 MB).
+   - **Bu cihazda · COCO-SSD** — en hafif yedek (80 günlük nesne), eski telefonlar için.
+   - **YOLO sunucusu** — aynı YOLOE modeli bir bilgisayarın GPU'sunda (`yolo-server/`); canlı demo için en hızlısı.
 4. **▶ Kamerayı başlat** → kamera ve konum iznine **İzin ver**.
 
-Nesne tespiti cihazın kendi ekran kartında (GPU) çalışır; sunucu veya IP adresi gerekmez.
-Object detection runs on the device's own GPU in the browser — no server or IP address needed.
+Tarayıcı içi modeller cihazın GPU'sunu (WebGPU/WebGL) kullanır, yoksa işlemciye geçer.
+WebGPU sorun çıkarırsa adresin sonuna `?ep=wasm` ekleyerek işlemciye zorlayabilirsiniz.
 
 ## Özellikler / Features
-- Canlı kamera + HUD kutuları (COCO-SSD, TensorFlow.js, WebGL)
+- Canlı kamera + HUD kutuları ve dış hatlar (YOLOE-26 · ONNX Runtime Web; COCO-SSD · TensorFlow.js)
 - Çok duyulu uyarı merkezi (Türkçe sesli uyarı, bip, titreşim)
 - Haritada engel işaretleme ve engelden kaçınan rota (OSRM + Leaflet)
 - Lenovo Legion Glasses için Gözlük HUD modu

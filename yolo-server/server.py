@@ -35,6 +35,7 @@ import numpy as np
 import uvicorn
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from ultralytics import YOLO
 
 # ---------------------------------------------------------------------------
@@ -309,6 +310,9 @@ def create_app(args) -> FastAPI:
             state["camera"].running = False
 
     app = FastAPI(title="EngelsizRota YOLO sunucusu", lifespan=lifespan)
+    models_dir = page.parent / "models"
+    if models_dir.is_dir():  # sayfanın tarayıcı içi YOLOE modelleri (ONNX)
+        app.mount("/models", StaticFiles(directory=models_dir), name="models")
 
     @app.get("/")
     async def index():
