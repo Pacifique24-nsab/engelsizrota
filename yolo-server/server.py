@@ -105,6 +105,19 @@ def label_for(cls_name: str) -> tuple[str, str]:
 # ---------------------------------------------------------------------------
 # Donanım seçimi: NVIDIA (CUDA) → Apple (MPS) → CPU
 # ---------------------------------------------------------------------------
+def host_label() -> str:
+    """Sunucunun çalıştığı cihaz: Raspberry Pi modeli veya işletim sistemi · bilgisayar adı."""
+    try:
+        model = Path("/proc/device-tree/model").read_text(errors="ignore").strip("\x00 \n")
+        if model:
+            return model
+    except OSError:
+        pass
+    import platform
+    name = {"Darwin": "macOS", "Windows": "Windows", "Linux": "Linux"}.get(platform.system(), platform.system())
+    return f"{name} · {platform.node()}"
+
+
 def pick_device(requested: str) -> str:
     import torch
     if requested != "auto":
@@ -300,6 +313,7 @@ def create_app(args) -> FastAPI:
     async def lifespan(_app):
         device = pick_device(args.device)
         state["device_label"] = device_label(device)
+        state["host"] = host_label()
         model_path = prepare_model(args.model, args.base)
         print(f"Model yükleniyor: {model_path} → {state['device_label']}")
         state["detector"] = Detector(model_path, device, args.conf, args.imgsz)
@@ -325,7 +339,7 @@ def create_app(args) -> FastAPI:
     @app.get("/health")
     async def health():
         det = state.get("detector")
-        return {"ok": True, "model": args.model, "kind": det.kind if det else None,
+        return {"ok": True, "host": state.get("host"), "model": args.model, "kind": det.kind if det else None,
                 "classes": det.n_classes if det else None, "device": state.get("device_label"),
                 "source": args.source or "tarayıcı kareleri"}
 
@@ -367,7 +381,7 @@ def create_app(args) -> FastAPI:
         cam_q: asyncio.Queue = asyncio.Queue(maxsize=1)
         if cam:
             cam.subscribers.add(cam_q)
-        await ws.send_text(json.dumps({"type": "hello", "model": Path(args.model).name, "kind": detector.kind,
+        await ws.send_text(json.dumps({"type": "hello", "host": state.get("host"), "model": Path(args.model).name, "kind": detector.kind,
                                        "classes": detector.n_classes, "device": state["device_label"],
                                        "source": args.source or "browser"}, ensure_ascii=False))
 
@@ -434,6 +448,7 @@ def print_banner(args, dev_label: str, det: Detector):
     print("\n" + "=" * 66)
     print(" EngelsizRota · YOLO sunucusu hazır")
     print(f"  Model  : {args.model}  ({det.kind}, {det.n_classes} sınıf)")
+    print(f"  Cihaz  : {host_label()}")
     print(f"  Donanım: {dev_label}")
     print(f"  Kaynak : {args.source or 'tarayıcıdan gelen kareler'}")
     print(f"  Bu bilgisayarda : http://localhost:{args.port}   (WebSocket: ws://localhost:{args.port}/ws)")

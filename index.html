@@ -209,7 +209,8 @@
               <option value="off">Kapalı (Sadece kamera)</option>
               <option value="yoloe">Bu cihazda · YOLOE (33 engel türü + dış hat)</option>
               <option value="browser">Bu cihazda · COCO-SSD (80 günlük nesne, en hafif)</option>
-              <option value="legion">YOLO sunucusu (YOLOE · 33 engel türü + dış hat)</option>
+              <option value="legion">YOLO sunucusu · bu bilgisayar / dizüstü</option>
+              <option value="pi">YOLO sunucusu · Raspberry Pi</option>
             </select>
           </div>
           <div>
@@ -564,8 +565,8 @@ setInterval(()=>{
     else camTxt = camFrames + ' FPS';
   }
   const mm = $('mlMode').value;
-  const mlOn = (mm==='browser' && cocoModel && camOK) || (mm==='yoloe' && yoloe && camOK) || (mm==='legion' && aiConnected);
-  const ml = mlOn ? ` · ${mm==='legion'?'YOLO':(mm==='yoloe'?'YOLOE':'ML')} ${mlFrames}/sn${lastInferMs? ' ('+Math.round(lastInferMs)+' ms)':''}` : '';
+  const mlOn = (mm==='browser' && cocoModel && camOK) || (mm==='yoloe' && yoloe && camOK) || (isServerMode(mm) && aiConnected);
+  const ml = mlOn ? ` · ${isServerMode(mm)?'YOLO':(mm==='yoloe'?'YOLOE':'ML')} ${mlFrames}/sn${lastInferMs? ' ('+Math.round(lastInferMs)+' ms)':''}` : '';
   $('fpsBadge').textContent = 'Kamera ' + camTxt + ml;
   camFrames = 0; mlFrames = 0;
 }, 1000);
@@ -1124,11 +1125,12 @@ function connectLegionAi(){
   if(aiWs){ aiWs.close(); aiWs=null; }
   const url = $('aiWsUrl').value.trim();
   if(!url) return;
-  store.set('aiWsUrl', url);
+  store.set(serverUrlKey($('mlMode').value), url);
   $('telAi').textContent = 'YOLO sunucusu';
   $('mlStatusText').textContent = 'Durum: YOLO sunucusuna bağlanılıyor ('+url+')…' + (mixedRisk(url) ? ' Uyarı: https sayfadan ws:// bağlantısını iPad/Safari engeller.' : '');
   try{
     aiWs = new WebSocket(url);
+    aiWs.__mode = $('mlMode').value;
     aiWs.onopen = ()=>{
       aiConnected = true;
       stat('stAi','ai-on','AI: YOLO sunucusu');
@@ -1144,9 +1146,10 @@ function connectLegionAi(){
         legionInfo = data;
         const hw = /GPU/.test(data.device||'') ? 'GPU' : 'CPU';
         const fam = data.kind==='YOLOE' ? 'YOLOE' : (data.kind==='YOLOWorld' ? 'YOLO-World' : 'YOLO');
-        $('telAi').textContent = fam + ' · ' + hw;
-        stat('stAi','ai-on','AI: '+fam+' ('+hw+')');
-        $('mlStatusText').textContent = 'Durum: ' + fam + ' (' + (data.model||'') + (data.classes ? ', '+data.classes+' sınıf' : '') + ') çalışıyor — ' + (data.device||'') + '. ' +
+        const onPi = /raspberry/i.test(data.host||'');
+        $('telAi').textContent = fam + ' · ' + (onPi ? 'Pi' : hw);
+        stat('stAi','ai-on','AI: '+fam+' ('+(onPi ? 'Raspberry Pi' : hw)+')');
+        $('mlStatusText').textContent = 'Durum: ' + fam + ' (' + (data.model||'') + (data.classes ? ', '+data.classes+' sınıf' : '') + ') çalışıyor — ' + (data.host ? data.host + ' · ' : '') + (data.device||'') + '. ' +
           (data.source==='browser' ? ($('sendFrames').checked ? 'Bu sayfanın kamera kareleri gönderiliyor.' : 'Kare gönderme kapalı: kutuyu işaretleyin ve kamerayı başlatın.') : 'Sunucu kamerası: ' + data.source);
         return;
       }
@@ -1162,7 +1165,7 @@ function connectLegionAi(){
     aiWs.onclose = ()=>{
       aiConnected = false; clearInterval(sendTimer);
       $('btnAiConn').textContent = 'Sunucuya Bağlan';
-      if($('mlMode').value === 'legion'){
+      if(isServerMode($('mlMode').value)){
         stat('stAi','off','AI: sunucu kapalı');
       }
     };
@@ -1180,10 +1183,12 @@ function stopLegionAi(){
 }
 
 /* ---------- ML Modu Geçiş Kontrolü ---------- */
+function isServerMode(m){ return m === 'legion' || m === 'pi'; }
+function serverUrlKey(m){ return m === 'pi' ? 'aiWsUrlPi' : 'aiWsUrl'; }
 function applyMlMode(){
   const m = $('mlMode').value;
   store.set('mlMode', m);
-  $('legionBox').style.display = (m === 'legion') ? 'block' : 'none';
+  $('legionBox').style.display = isServerMode(m) ? 'block' : 'none';
   $('yoloeBox').style.display = (m === 'yoloe') ? 'block' : 'none';
   lastDets = []; redrawHud();
   if(m === 'off'){
@@ -1196,11 +1201,17 @@ function applyMlMode(){
     startBrowserMl();
   } else if(m === 'yoloe'){
     startYoloe();
-  } else if(m === 'legion'){
+  } else if(isServerMode(m)){
     stopBrowserMl();
-    stat('stAi','off','AI: sunucu bekleniyor');
-    $('telAi').textContent = 'YOLO sunucusu';
-    $('mlStatusText').textContent = 'Durum: YOLO sunucusu seçildi. Sunucuyu (yolo-server) çalıştırıp “Sunucuya Bağlan”a basın.';
+    if(aiWs && aiWs.__mode && aiWs.__mode !== m) stopLegionAi();  // bilgisayar ↔ Pi geçişinde eski bağlantıyı kapat
+    $('aiWsUrl').value = store.get(serverUrlKey(m), m==='pi' ? 'ws://raspberrypi.local:8000/ws' : defaultWsUrl());
+    if(!aiConnected){
+      stat('stAi','off', m==='pi' ? 'AI: Raspberry Pi bekleniyor' : 'AI: sunucu bekleniyor');
+      $('telAi').textContent = m==='pi' ? 'Raspberry Pi' : 'YOLO sunucusu';
+      $('mlStatusText').textContent = m==='pi'
+        ? 'Durum: Raspberry Pi seçildi. Pi’de yolo-server/baslat-raspberrypi.sh dosyasını çalıştırın; adres varsayılan olarak raspberrypi.local (Pi’nin adı farklıysa değiştirin), sonra “Sunucuya Bağlan”a basın.'
+        : 'Durum: YOLO sunucusu seçildi. Bu bilgisayarda yolo-server’ı çalıştırıp “Sunucuya Bağlan”a basın.';
+    }
   }
 }
 $('mlMode').onchange = applyMlMode;

@@ -17,7 +17,8 @@ Uygulamadaki **📱 QR** düğmesi kodu tam ekran gösterir.
    - **Bu cihazda · YOLOE (33 engel türü + dış hat)** — varsayılan. Merdiven, bordür, çukur/bozuk zemin, koni, bariyer,
      direk, araç, insan… Sunucu gerekmez; model bir kez iner (telefon/tablet: nano ≈11 MB, bilgisayar: small ≈41 MB).
    - **Bu cihazda · COCO-SSD** — en hafif yedek (80 günlük nesne), eski telefonlar için.
-   - **YOLO sunucusu** — aynı YOLOE modeli bir bilgisayarın GPU'sunda (`yolo-server/`); canlı demo için en hızlısı.
+   - **YOLO sunucusu · bu bilgisayar / dizüstü** — aynı YOLOE modeli bir bilgisayarın GPU'sunda (`yolo-server/`); canlı demo için en hızlısı.
+   - **YOLO sunucusu · Raspberry Pi** — sunucu Pi'de (`baslat-raspberrypi.sh`), adres `raspberrypi.local`.
 4. **▶ Kamerayı başlat** → kamera ve konum iznine **İzin ver**.
 
 Tarayıcı içi modeller cihazın GPU'sunu (WebGPU/WebGL) kullanır, yoksa işlemciye geçer.

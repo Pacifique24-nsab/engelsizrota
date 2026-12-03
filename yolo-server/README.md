@@ -71,7 +71,9 @@ cd engelsizrota/yolo-server
 ./baslat-raspberrypi.sh                                          # tarayıcıdan gelen kareler
 ./baslat-raspberrypi.sh --source "http://deneyap.local:81/stream"   # Deneyap kamerası (hub)
 ```
-Aynı ağdaki cihazlar `http://<pi-adı>.local:8000` adresinden bağlanır. Pi'de hız kartın işlemcisine bağlıdır;
+Sayfada **Aktif ML / AI Motoru → “YOLO sunucusu · Raspberry Pi”** seçin; adres kendiliğinden
+`ws://raspberrypi.local:8000/ws` olur (Pi'nin adı farklıysa değiştirin) → **Sunucuya Bağlan**. Bağlanınca model kutusunda
+**YOLOE · Pi** ve durum satırında Pi'nin modeli görünür. Aynı ağdaki cihazlar `http://<pi-adı>.local:8000` adresinden de açabilir. Pi'de hız kartın işlemcisine bağlıdır;
 saniyedeki tespit sayısı sayfanın üst köşesinde görünür.
 
 ## 4. Bilinen sınırlar
