@@ -110,6 +110,12 @@
   body.glasses-mode #steps{max-height:none;flex:1 1 auto;font-size:16px;margin-top:8px}
   body.glasses-mode #steps li.cur{background:rgba(56,189,248,.16);padding:6px 8px;border-radius:6px}
   body.glasses-mode button.hud-btn{background:#38bdf8;color:#041e30}
+  #qrOverlay{position:fixed;inset:0;background:rgba(2,6,23,.82);display:grid;place-items:center;z-index:9999;cursor:pointer}
+  #qrOverlay[hidden]{display:none !important}
+  .qr-card{background:#fff;border-radius:18px;padding:22px 22px 16px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+  .qr-card img{width:min(78vw,68vh,520px);height:auto;display:block;margin:0 auto}
+  .qr-card .qr-title{font-size:22px;font-weight:800;color:#0c4a6e;margin-bottom:8px}
+  .qr-card .qr-url{font-size:17px;font-weight:700;color:#0284c7;margin-top:10px;word-break:break-all}
 
   button, a, .rcard, input, select { touch-action: manipulation; -webkit-tap-highlight-color: rgba(2,132,199,.18); }
   @media (min-width:700px) and (max-width:1180px){
@@ -132,6 +138,7 @@
     <span id="stAi" class="off">ML / AI: kapalı</span>
     <span id="stGps" class="off">Konum: yok</span>
     <span id="stSens" class="off">Sensör: yok</span>
+    <button id="btnQr" class="hud-btn" title="Bu uygulamanın QR kodunu tam ekran göster">📱 QR</button>
     <button id="btnGlassesMode" class="hud-btn" aria-pressed="false" title="Lenovo Legion Glasses için sadeleştirilmiş yüksek kontrastlı baş üstü ekran görünümü">🥽 Gözlük HUD Modu: Kapalı</button>
   </div>
 </header>
@@ -302,6 +309,15 @@
     <ol id="steps" aria-label="Yön tarifi"></ol>
   </section>
 </main>
+
+<div id="qrOverlay" hidden role="dialog" aria-modal="true" aria-label="EngelsizRota QR kodu">
+  <div class="qr-card">
+    <div class="qr-title">Canlı demoyu telefonunuzda deneyin</div>
+    <img src="qr/engelsizrota-qr.svg" alt="pacifique24-nsab.github.io/engelsizrota bağlantısının QR kodu">
+    <div class="qr-url">pacifique24-nsab.github.io/engelsizrota</div>
+    <div class="hint">Telefon kamerasıyla okutun · Kapatmak için dokunun veya Esc</div>
+  </div>
+</div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
@@ -1436,6 +1452,11 @@ $('btnTrack').onclick=()=>{
     {enableHighAccuracy:true,maximumAge:2000});
   $('btnTrack').textContent='■ Takibi durdur';
 };
+
+/* QR kodu: sunumda tek tıkla tam ekran */
+$('btnQr').onclick = ()=>{ $('qrOverlay').hidden = false; };
+$('qrOverlay').onclick = ()=>{ $('qrOverlay').hidden = true; };
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') $('qrOverlay').hidden = true; });
 
 applyGlassesMode();
 applyMlMode();

@@ -17,6 +17,7 @@ engelsizrota-yoloe.pt olarak kaydedilir; sonraki açılışlar internetsiz çal�
     python server.py --model yolov8n.pt      # klasik YOLOv8 (80 COCO sınıfı)
     python server.py --model best.pt         # kendi eğittiğiniz model
     python server.py --source "http://deneyap.local:81/stream"   # Deneyap kamerasını sunucu okur
+    python server.py --model ../models/engelsizrota-yoloe-n.onnx  # Raspberry Pi: hafif ONNX nano (CPU)
 Sonra tarayıcıda:  http://localhost:8000
 """
 from __future__ import annotations
@@ -310,9 +311,10 @@ def create_app(args) -> FastAPI:
             state["camera"].running = False
 
     app = FastAPI(title="EngelsizRota YOLO sunucusu", lifespan=lifespan)
-    models_dir = page.parent / "models"
-    if models_dir.is_dir():  # sayfanın tarayıcı içi YOLOE modelleri (ONNX)
-        app.mount("/models", StaticFiles(directory=models_dir), name="models")
+    for folder in ("models", "qr"):  # tarayıcı içi YOLOE modelleri (ONNX) ve QR kodu
+        d = page.parent / folder
+        if d.is_dir():
+            app.mount(f"/{folder}", StaticFiles(directory=d), name=folder)
 
     @app.get("/")
     async def index():

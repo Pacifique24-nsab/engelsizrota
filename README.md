@@ -5,6 +5,11 @@ Kırıkkale Üniversitesi · Gazi AI Tech 2026 Final · Akıllı Şehirler
 
 **Canlı uygulama:** https://pacifique24-nsab.github.io/engelsizrota/
 
+<img src="qr/engelsizrota-qr.png" width="220" alt="EngelsizRota QR kodu">
+
+QR kodu: [SVG (baskı)](qr/engelsizrota-qr.svg) · [PNG](qr/engelsizrota-qr.png) · [A6 kart](qr/engelsizrota-qr-kart-A6.png) · [Sunum slaytı](qr/engelsizrota-qr-slayt.png).
+Uygulamadaki **📱 QR** düğmesi kodu tam ekran gösterir.
+
 ## Nasıl kullanılır / How to use
 1. Bağlantıyı Chrome'da açın (telefon, iPad, dizüstü, MacBook — hepsi çalışır).
 2. **Kamera kaynağı:** “Bu cihazın kamerası” → kullanmak istediğiniz kamerayı seçin.
@@ -29,7 +34,7 @@ WebGPU sorun çıkarırsa adresin sonuna `?ep=wasm` ekleyerek işlemciye zorlaya
 Daha güçlü tespit için `yolo-server/` klasöründeki sunucuyu herhangi bir bilgisayarda çalıştırın
 (NVIDIA GPU, Apple GPU veya CPU). Varsayılan model **YOLOE-26**: eğitim gerektirmeden merdiven, bordür, çukur/bozuk zemin,
 koni, bariyer, direk, araç, insan… dahil 33 engel türünü tanır ve dış hatlarını çizer.
-Windows'ta `baslat-windows.bat`, Mac'te `baslat-mac.command`. Ayrıntılar: [yolo-server/README.md](yolo-server/README.md).
+Windows'ta `baslat-windows.bat`, Mac'te `baslat-mac.command`, Raspberry Pi'de `baslat-raspberrypi.sh`. Ayrıntılar: [yolo-server/README.md](yolo-server/README.md).
 
 ## Yerel donanım modu / Local hardware mode
 Deneyap Kart kamerası, mesafe sensörü ve YOLO sunucusu yerel ağda `http://` ile çalışır.

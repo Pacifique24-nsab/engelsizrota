@@ -34,6 +34,8 @@ veya PyTorch komutunu [pytorch.org](https://pytorch.org/get-started/locally/) se
 
 **macOS:** `yolo-server` klasöründeki **`baslat-mac.command`** dosyasına çift tıklayın (veya Terminal'de `./baslat-mac.command`).
 
+**Raspberry Pi:** aşağıdaki *Raspberry Pi* bölümüne bakın (`baslat-raspberrypi.sh`).
+
 **Elle:** `pip install torch torchvision` → `pip install -r requirements.txt` → `python server.py`
 
 ## 2. Sayfada kullanma
@@ -60,6 +62,17 @@ Listeyi değiştirmek için `server.py` içindeki `OBSTACLES` sözlüğüne İng
 `engelsizrota-yoloe.pt` dosyasını silin ve sunucuyu yeniden başlatın.
 
 Adresler: `/` uygulama · `/ws` WebSocket · `/health` durum · `/stream`, `/capture` sunucu kamerası (yalnızca `--source` ile).
+
+## Raspberry Pi
+Aynı sunucu Raspberry Pi'de (Pi 5 önerilir, 64-bit Raspberry Pi OS) çalışır; GPU olmadığı için hafif **nano ONNX**
+modelini kullanır (`../models/engelsizrota-yoloe-n.onnx`, internetsiz):
+```bash
+cd engelsizrota/yolo-server
+./baslat-raspberrypi.sh                                          # tarayıcıdan gelen kareler
+./baslat-raspberrypi.sh --source "http://deneyap.local:81/stream"   # Deneyap kamerası (hub)
+```
+Aynı ağdaki cihazlar `http://<pi-adı>.local:8000` adresinden bağlanır. Pi'de hız kartın işlemcisine bağlıdır;
+saniyedeki tespit sayısı sayfanın üst köşesinde görünür.
 
 ## 4. Bilinen sınırlar
 Açık sözcüklü model hiç görmediği engelleri bulur ama Türkiye kaldırımlarına özel eğitilmiş bir model kadar isabetli değildir:
