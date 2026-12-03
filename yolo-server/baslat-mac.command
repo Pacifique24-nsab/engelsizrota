@@ -1,5 +1,5 @@
 #!/bin/bash
-# EngelsizRota Legion YOLOv8 sunucusu - macOS (Apple GPU / MPS)
+# EngelsizRota YOLO sunucusu - macOS (Apple GPU / MPS)
 cd "$(dirname "$0")"
 if [ ! -d .venv ]; then
   echo "[1/2] Python sanal ortamı oluşturuluyor…"

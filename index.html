@@ -126,7 +126,7 @@
   <div>
     <h1>EngelsizRota · Akıllı Engel &amp; Rota Asistanı</h1>
   </div>
-  <span class="sub">Her cihazda: Cihaz kamerası + GPU · Deneyap · Legion · iPad / Mac / Telefon</span>
+  <span class="sub">Her cihazda: Cihaz kamerası + GPU · YOLO sunucusu · Deneyap · iPad / Mac / Telefon</span>
   <div class="pill" aria-live="polite">
     <span id="stCam" class="off">Kamera: kapalı</span>
     <span id="stAi" class="off">ML / AI: kapalı</span>
@@ -162,7 +162,7 @@
           <div>
             <label for="camSource">Kamera kaynağı</label>
             <select id="camSource">
-              <option value="device">Bu cihazın kamerası (Legion, MacBook, iPad, telefon…)</option>
+              <option value="device">Bu cihazın kamerası (dizüstü, MacBook, iPad, telefon, USB kamera)</option>
               <option value="deneyap">Deneyap Kart kamerası (Wi-Fi / IP adresi)</option>
             </select>
           </div>
@@ -194,14 +194,14 @@
       </div>
 
       <details open>
-        <summary>🧠 Yapay Zeka &amp; ML Kaynağı (Cihaz GPU'sunda COCO-SSD + Lenovo Legion YOLOv8)</summary>
+        <summary>🧠 Yapay Zeka &amp; ML Kaynağı (Cihaz GPU'sunda COCO-SSD · YOLO sunucusunda YOLOE / YOLOv8)</summary>
         <div class="grid2" style="margin-top:6px">
           <div>
             <label for="mlMode">Aktif ML / AI Motoru</label>
             <select id="mlMode">
               <option value="off">Kapalı (Sadece kamera)</option>
               <option value="browser">Bu cihazda (COCO-SSD · GPU / WebGL)</option>
-              <option value="legion">Lenovo Legion GPU (YOLOv8 WebSocket)</option>
+              <option value="legion">YOLO sunucusu (YOLOE · 33 engel türü + dış hat)</option>
             </select>
           </div>
           <div>
@@ -211,14 +211,14 @@
         </div>
 
         <div id="legionBox" style="margin-top:6px">
-          <label for="aiWsUrl">Lenovo Legion WebSocket Adresi</label>
+          <label for="aiWsUrl">YOLO sunucusu adresi (WebSocket)</label>
           <div class="row">
             <input id="aiWsUrl" value="ws://localhost:8000/ws" inputmode="url" autocomplete="off">
-            <button id="btnAiConn" class="ai-btn" style="flex:0 0 auto">Legion Bağlan</button>
+            <button id="btnAiConn" class="ai-btn" style="flex:0 0 auto">Sunucuya Bağlan</button>
           </div>
           <label class="chk-row">
             <input type="checkbox" id="sendFrames">
-            <span>📤 Bu sayfadaki kamera karelerini Legion'a gönder (YOLOv8 kamerayı tarayıcıdan alır; Windows'ta aynı kamerayı iki program açamaz)</span>
+            <span>📤 Bu sayfadaki kamera karelerini sunucuya gönder (kamerayı yalnızca tarayıcı kullanır; Windows'ta aynı kamerayı iki program açamaz)</span>
           </label>
         </div>
 
@@ -498,6 +498,13 @@ function drawHudBoxes(detections=[]){
     x = R.x + x*R.w; y = R.y + y*R.h; w*=R.w; h*=R.h;
     const isCrit = d.level==='crit';
     const color = isCrit ? '#dc2626' : '#d97706';
+    if(Array.isArray(d.poly) && d.poly.length > 2){  // segmentasyon dış hattı (YOLOE)
+      hctx.beginPath();
+      d.poly.forEach(([px,py],k)=>{ const X=R.x+px*R.w, Y=R.y+py*R.h; k ? hctx.lineTo(X,Y) : hctx.moveTo(X,Y); });
+      hctx.closePath();
+      hctx.fillStyle = isCrit ? 'rgba(220,38,38,.28)' : 'rgba(217,119,6,.24)';
+      hctx.fill();
+    }
     hctx.strokeStyle = color;
     hctx.lineWidth = 3*dpr;
     hctx.strokeRect(x,y,w,h);
@@ -523,7 +530,7 @@ setInterval(()=>{
     else camTxt = camFrames + ' FPS';
   }
   const mlOn = ($('mlMode').value==='browser' && cocoModel && camOK) || ($('mlMode').value==='legion' && aiConnected);
-  const ml = mlOn ? ` · ${$('mlMode').value==='legion'?'YOLOv8':'ML'} ${mlFrames}/sn${lastInferMs? ' ('+Math.round(lastInferMs)+' ms)':''}` : '';
+  const ml = mlOn ? ` · ${$('mlMode').value==='legion'?'YOLO':'ML'} ${mlFrames}/sn${lastInferMs? ' ('+Math.round(lastInferMs)+' ms)':''}` : '';
   $('fpsBadge').textContent = 'Kamera ' + camTxt + ml;
   camFrames = 0; mlFrames = 0;
 }, 1000);
@@ -549,7 +556,7 @@ async function keepAwake(on){
 
 function camIdleMsg(){
   if($('camSource').value==='device'){
-    return 'Kamera kapalı.<br>“▶ Kamerayı başlat”a basın; tarayıcı kamera izni isteyecek.<br><small>Legion, MacBook, iPad, telefon veya takılı USB kamera — hepsi listelenir.</small>';
+    return 'Kamera kapalı.<br>“▶ Kamerayı başlat”a basın; tarayıcı kamera izni isteyecek.<br><small>Dizüstü, MacBook, iPad, telefon veya takılı USB kamera — hepsi listelenir.</small>';
   }
   return 'Kamera bağlı değil.<br>Deneyap Kart adresini (IP veya deneyap.local) yazıp “▶ Kamerayı başlat”a basın.';
 }
@@ -609,7 +616,7 @@ async function startDeviceCam(){
     const n = lastErr && lastErr.name;
     const why = n==='NotAllowedError' ? ((IN_FRAME || !CAM_POLICY_OK) ? PREVIEW_MSG : 'Kamera izni verilmedi. Adres çubuğundaki kamera simgesinden izin verin (Mac: Sistem Ayarları › Gizlilik ve Güvenlik › Kamera; iPad: Ayarlar › Safari › Kamera). Uygulama içi önizlemelerde kamera çalışmaz; sayfayı Chrome/Safari’de açın.')
       : n==='NotFoundError' || n==='OverconstrainedError' ? 'Bu cihazda kullanılabilir kamera bulunamadı.'
-      : n==='NotReadableError' ? 'Kamera başka bir program tarafından kullanılıyor (ör. Legion YOLOv8 Python sunucusu, Zoom, Kamera uygulaması). O programı kapatın veya “kareleri Legion’a gönder” seçeneğini kullanın.'
+      : n==='NotReadableError' ? 'Kamera başka bir program tarafından kullanılıyor (ör. YOLO Python sunucusu --source ile, Zoom, Kamera uygulaması). O programı kapatın veya “kareleri sunucuya gönder” seçeneğini kullanın.'
       : 'Kamera açılamadı ('+(n||'bilinmeyen hata')+').';
     $('camMsg').innerHTML = why;
     stat('stCam','off','Kamera: hata');
@@ -733,7 +740,7 @@ function handleAiPayload(data, tag='AI'){
     const confPct = Math.round((data.alert.conf ?? 0.8) * 100);
     const minConf = +$('aiConf').value || 65;
     const hType = data.alert.autoHazard;
-    if($('autoMapOn').checked && hType && HAZARDS[hType] && confPct >= minConf && user){
+    if($('autoMapOn').checked && hType && HAZARDS[hType] && (data.alert.mapOk === true || confPct >= minConf) && user){
       addHazardAuto(user[0], user[1], hType, confPct, tag);
     }
   }
@@ -815,7 +822,7 @@ function runBrowserLoop(){
       }catch(err){
         if(!corsWarned){
           corsWarned = true;
-          $('mlStatusText').textContent = 'Uyarı: Tarayıcı güvenliği (CORS) Deneyap görüntüsünü okutmadı. Görüntü görünür ama analiz edilemez. Deneyap koduna "Access-Control-Allow-Origin: *" ekleyin, “Bu cihazın kamerası”nı veya Legion YOLOv8 modunu kullanın.';
+          $('mlStatusText').textContent = 'Uyarı: Tarayıcı güvenliği (CORS) Deneyap görüntüsünü okutmadı. Görüntü görünür ama analiz edilemez. Deneyap koduna "Access-Control-Allow-Origin: *" ekleyin, “Bu cihazın kamerası”nı veya YOLO sunucusu modunu kullanın.';
           raise('warn','Kamera görüntüsü analiz edilemiyor (CORS)',{cooldown:30000});
         }
       }
@@ -862,7 +869,7 @@ function processCocoPreds(preds){
 
 function stopBrowserMl(){ mlLoopToken++; }
 
-/* ---------- 2) Lenovo Legion GPU (YOLOv8 WebSocket) ---------- */
+/* ---------- 2) YOLO sunucusu (YOLOE / YOLOv8, WebSocket) — herhangi bir bilgisayar ---------- */
 let aiWs = null, aiConnected = false, sendTimer = null, legionInfo = null;
 const sendCanvas = document.createElement('canvas');
 
@@ -895,16 +902,16 @@ function connectLegionAi(){
   const url = $('aiWsUrl').value.trim();
   if(!url) return;
   store.set('aiWsUrl', url);
-  $('telAi').textContent = 'Legion WS';
-  $('mlStatusText').textContent = 'Durum: Lenovo Legion GPU sunucusuna bağlanılıyor ('+url+')…' + (mixedRisk(url) ? ' Uyarı: https sayfadan ws:// bağlantısını iPad/Safari engeller.' : '');
+  $('telAi').textContent = 'YOLO sunucusu';
+  $('mlStatusText').textContent = 'Durum: YOLO sunucusuna bağlanılıyor ('+url+')…' + (mixedRisk(url) ? ' Uyarı: https sayfadan ws:// bağlantısını iPad/Safari engeller.' : '');
   try{
     aiWs = new WebSocket(url);
     aiWs.onopen = ()=>{
       aiConnected = true;
-      stat('stAi','ai-on','AI: Legion YOLOv8');
-      $('btnAiConn').textContent = 'Legion Kes';
-      $('mlStatusText').textContent = 'Durum: Lenovo Legion GPU (YOLOv8) aktif. Gerçek zamanlı tespitler alınıyor.' + ($('sendFrames').checked ? ' Bu sayfanın kamera kareleri Legion’a gönderiliyor.' : '');
-      raise('info','Lenovo Legion GPU sunucusuna bağlanıldı',{tag:'YOLOv8',cooldown:0});
+      stat('stAi','ai-on','AI: YOLO sunucusu');
+      $('btnAiConn').textContent = 'Bağlantıyı Kes';
+      $('mlStatusText').textContent = 'Durum: YOLO sunucusu bağlı. Gerçek zamanlı tespitler alınıyor.' + ($('sendFrames').checked ? ' Bu sayfanın kamera kareleri sunucuya gönderiliyor.' : '');
+      raise('info','YOLO sunucusuna bağlanıldı',{tag:'YOLO',cooldown:0});
       startFrameSender();
     };
     aiWs.onmessage = (ev)=>{
@@ -913,30 +920,31 @@ function connectLegionAi(){
       if(data.type === 'hello'){
         legionInfo = data;
         const hw = /GPU/.test(data.device||'') ? 'GPU' : 'CPU';
-        $('telAi').textContent = 'YOLOv8 · ' + hw;
-        stat('stAi','ai-on','AI: YOLOv8 ('+hw+')');
-        $('mlStatusText').textContent = 'Durum: YOLOv8 (' + (data.model||'') + ') çalışıyor — ' + (data.device||'') + '. ' +
+        const fam = data.kind==='YOLOE' ? 'YOLOE' : (data.kind==='YOLOWorld' ? 'YOLO-World' : 'YOLO');
+        $('telAi').textContent = fam + ' · ' + hw;
+        stat('stAi','ai-on','AI: '+fam+' ('+hw+')');
+        $('mlStatusText').textContent = 'Durum: ' + fam + ' (' + (data.model||'') + (data.classes ? ', '+data.classes+' sınıf' : '') + ') çalışıyor — ' + (data.device||'') + '. ' +
           (data.source==='browser' ? ($('sendFrames').checked ? 'Bu sayfanın kamera kareleri gönderiliyor.' : 'Kare gönderme kapalı: kutuyu işaretleyin ve kamerayı başlatın.') : 'Sunucu kamerası: ' + data.source);
         return;
       }
       if(data.infer_ms != null){ mlFrames++; lastInferMs = data.infer_ms; }
-      handleAiPayload(data, 'YOLOv8');
+      handleAiPayload(data, 'YOLO');
     };
     aiWs.onerror = ()=>{
-      stat('stAi','off','AI: Legion hatası');
+      stat('stAi','off','AI: sunucu hatası');
       $('mlStatusText').textContent = mixedRisk(url)
-        ? 'Durum: Bağlantı engellendi — sayfa https, Legion adresi ws://. Uygulamayı Legion’un kendi adresinden (http://…:8000) açın ya da Legion’a https/wss tüneli kurun.'
-        : 'Durum: Lenovo Legion sunucusuna ulaşılamadı. Python sunucusunun çalıştığını, aynı ağda olduğunuzu ve IP adresini kontrol edin.';
+        ? 'Durum: Bağlantı engellendi — sayfa https, sunucu adresi ws://. Uygulamayı sunucunun kendi adresinden (http://…:8000) açın ya da sunucuya https/wss tüneli kurun.'
+        : 'Durum: YOLO sunucusuna ulaşılamadı. Python sunucusunun (yolo-server) çalıştığını, aynı ağda olduğunuzu ve adresi kontrol edin.';
     };
     aiWs.onclose = ()=>{
       aiConnected = false; clearInterval(sendTimer);
-      $('btnAiConn').textContent = 'Legion Bağlan';
+      $('btnAiConn').textContent = 'Sunucuya Bağlan';
       if($('mlMode').value === 'legion'){
-        stat('stAi','off','AI: Legion kapalı');
+        stat('stAi','off','AI: sunucu kapalı');
       }
     };
   }catch(e){
-    stat('stAi','off','AI: Legion hatası');
+    stat('stAi','off','AI: sunucu hatası');
     $('mlStatusText').textContent = 'Durum: WebSocket adresi geçersiz veya tarayıcı tarafından engellendi.';
   }
 }
@@ -945,7 +953,7 @@ function stopLegionAi(){
   clearInterval(sendTimer);
   if(aiWs){ aiWs.close(); aiWs = null; }
   aiConnected = false;
-  $('btnAiConn').textContent = 'Legion Bağlan';
+  $('btnAiConn').textContent = 'Sunucuya Bağlan';
 }
 
 /* ---------- ML Modu Geçiş Kontrolü ---------- */
@@ -964,9 +972,9 @@ function applyMlMode(){
     startBrowserMl();
   } else if(m === 'legion'){
     stopBrowserMl();
-    stat('stAi','off','AI: Legion bekleniyor');
-    $('telAi').textContent = 'Legion WS';
-    $('mlStatusText').textContent = 'Durum: Lenovo Legion seçildi. “Legion Bağlan” butonuna basın.';
+    stat('stAi','off','AI: sunucu bekleniyor');
+    $('telAi').textContent = 'YOLO sunucusu';
+    $('mlStatusText').textContent = 'Durum: YOLO sunucusu seçildi. Sunucuyu (yolo-server) çalıştırıp “Sunucuya Bağlan”a basın.';
   }
 }
 $('mlMode').onchange = applyMlMode;
@@ -1077,7 +1085,7 @@ $('btnExportReport').onclick=()=>{
   const geojson = {
     type: 'FeatureCollection',
     generatedAt: new Date().toISOString(),
-    system: 'EngelsizRota - Edge + Browser ML + Legion GPU + AR HUD',
+    system: 'EngelsizRota - Browser ML + YOLO server + AR HUD',
     features: hazards.map((h, idx)=>({
       type: 'Feature',
       id: idx+1,

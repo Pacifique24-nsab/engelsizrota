@@ -1,25 +1,23 @@
 #!/usr/bin/env python3
 """
-EngelsizRota · Legion YOLOv8 sunucusu
-=====================================
+EngelsizRota · YOLO sunucusu
+============================
 
-Lenovo Legion (NVIDIA GPU), MacBook (Apple GPU) veya herhangi bir bilgisayarda
-YOLOv8 çalıştırır ve sonuçları EngelsizRota web sayfasına WebSocket ile gönderir.
+Herhangi bir bilgisayarda (NVIDIA GPU → CUDA, MacBook → Apple GPU/MPS, yoksa CPU) çalışır ve
+EngelsizRota web sayfasına WebSocket ile engel tespiti gönderir.
 
-İki çalışma şekli:
-  1) Tarayıcıdan kare (varsayılan): Sayfa kendi kamerasını (ör. Legion webcam) açar,
-     kareleri ws://.../ws adresine JPEG olarak yollar; sunucu YOLOv8 sonucunu döner.
-     Böylece kamerayı tek program (tarayıcı) kullanır — Windows'ta çakışma olmaz.
-  2) Sunucu kamerası (--source): Sunucu kamerayı / Deneyap akışını kendisi okur,
-     tüm bağlı sayfalara sonucu yayınlar ve görüntüyü /stream adresinden verir.
+Varsayılan model: YOLOE-26 (açık sözcüklü / open-vocabulary). Eğitim gerektirmeden yolda karşılaşılan
+33 engel türünü (merdiven, bordür, çukur/bozuk zemin, koni, bariyer, direk, araç, insan…) tanır ve
+her nesnenin dış hatlarını (segmentasyon maskesi) da verir. İlk açılışta bu liste modele "gömülür" ve
+engelsizrota-yoloe.pt olarak kaydedilir; sonraki açılışlar internetsiz çalışır.
 
 Çalıştırma:
-    python server.py                       # yolov8n.pt (ilk açılışta otomatik iner)
-    python server.py --model best.pt       # kendi eğittiğiniz model
-    python server.py --source "http://deneyap.local:81/stream"   # Deneyap kamerası
-    python server.py --source 0            # sunucunun kendi kamerası (tarayıcı kullanmıyorsa)
-
-Sonra tarayıcıda:  http://localhost:8000   (aynı ağdaki cihazlar: http://<bu-bilgisayarın-IP>:8000)
+    python server.py                         # YOLOE-26s + EngelsizRota engel listesi (önerilen)
+    python server.py --base yoloe-26m-seg.pt --model engelsizrota-yoloe-m.pt   # daha doğru, daha yavaş
+    python server.py --model yolov8n.pt      # klasik YOLOv8 (80 COCO sınıfı)
+    python server.py --model best.pt         # kendi eğittiğiniz model
+    python server.py --source "http://deneyap.local:81/stream"   # Deneyap kamerasını sunucu okur
+Sonra tarayıcıda:  http://localhost:8000
 """
 from __future__ import annotations
 
@@ -40,46 +38,70 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from ultralytics import YOLO
 
 # ---------------------------------------------------------------------------
-# Sınıf adları → Türkçe etiket + haritadaki engel türü (sayfadaki HAZARDS ile aynı anahtarlar)
+# Yolda karşılaşılan engeller: model sorgusu (İngilizce) → (Türkçe etiket, haritadaki engel türü)
+# Aynı engel için birden fazla ifade kullanmak açık sözcüklü modelde tespiti belirgin şekilde artırır.
 # ---------------------------------------------------------------------------
-LABELS = {
-    # COCO (hazır YOLOv8 modeli)
+OBSTACLES: dict[str, tuple[str, str]] = {
     "person": ("İnsan", "kalabalik"),
     "bicycle": ("Bisiklet", "arac_gecisi"),
-    "car": ("Araç", "arac_gecisi"),
     "motorcycle": ("Motosiklet", "arac_gecisi"),
+    "car": ("Araç", "arac_gecisi"),
     "bus": ("Otobüs", "arac_gecisi"),
     "truck": ("Kamyon", "arac_gecisi"),
+    "electric scooter": ("Elektrikli scooter", "arac_gecisi"),
+    "stairs": ("Merdiven", "basamak"),
+    "staircase": ("Merdiven", "basamak"),
+    "steps": ("Basamak", "basamak"),
+    "curb": ("Bordür", "basamak"),
+    "damaged road": ("Bozuk zemin / çukur", "cukur"),
+    "pothole": ("Çukur", "cukur"),
+    "broken pavement": ("Bozuk kaldırım", "cukur"),
+    "puddle": ("Su birikintisi", "cukur"),
+    "open manhole": ("Açık rögar", "cukur"),
+    "traffic cone": ("Trafik konisi", "yol_calismasi"),
+    "road barrier": ("Bariyer", "yol_calismasi"),
+    "plastic barrier": ("Bariyer", "yol_calismasi"),
+    "barricade": ("Barikat", "yol_calismasi"),
+    "construction fence": ("İnşaat çiti", "yol_calismasi"),
+    "pole": ("Direk", "direk"),
+    "bollard": ("Bariyer direği", "direk"),
+    "street lamp": ("Sokak lambası", "direk"),
+    "traffic sign": ("Trafik levhası", "direk"),
+    "traffic light": ("Trafik ışığı", "direk"),
+    "tree": ("Ağaç", "direk"),
+    "bench": ("Bank", "direk"),
+    "trash can": ("Çöp kutusu", "direk"),
+    "fire hydrant": ("Yangın musluğu", "direk"),
     "dog": ("Köpek", "direk"),
     "chair": ("Sandalye", "direk"),
-    "bench": ("Bank", "direk"),
-    "suitcase": ("Valiz / Kutu", "direk"),
-    "backpack": ("Çanta", "direk"),
-    "potted plant": ("Saksı / Engel", "direk"),
-    "stop sign": ("Dur Levhası", "direk"),
-    "fire hydrant": ("Yangın Musluğu", "direk"),
-    "traffic light": ("Trafik Işığı", "direk"),
-    # Kendi eğitilen modeller için yaygın sınıf adları (İngilizce / Türkçe)
-    "stairs": ("Merdiven", "basamak"), "stair": ("Merdiven", "basamak"),
-    "step": ("Basamak", "basamak"), "steps": ("Basamak", "basamak"),
-    "curb": ("Yüksek Bordür", "basamak"), "kerb": ("Yüksek Bordür", "basamak"),
-    "basamak": ("Basamak", "basamak"), "merdiven": ("Merdiven", "basamak"), "bordur": ("Bordür", "basamak"),
-    "pothole": ("Çukur", "cukur"), "hole": ("Çukur", "cukur"), "crack": ("Bozuk Zemin", "cukur"),
-    "cukur": ("Çukur", "cukur"),
-    "cone": ("Trafik Konisi", "yol_calismasi"), "traffic cone": ("Trafik Konisi", "yol_calismasi"),
-    "barrier": ("Bariyer", "yol_calismasi"), "construction": ("Yol Çalışması", "yol_calismasi"),
-    "yol_calismasi": ("Yol Çalışması", "yol_calismasi"),
-    "pole": ("Direk", "direk"), "bollard": ("Bariyer Direği", "direk"), "direk": ("Direk", "direk"),
+    "table": ("Masa", "direk"),
 }
+VOCAB = list(OBSTACLES.keys())
+
+# Klasik COCO modeli ve kendi eğitilen modeller için ek adlar
+EXTRA_LABELS = {
+    "backpack": ("Çanta", "direk"), "suitcase": ("Valiz / Kutu", "direk"), "potted plant": ("Saksı", "direk"),
+    "stop sign": ("Dur levhası", "direk"), "parking meter": ("Parkmetre", "direk"),
+    "stair": ("Merdiven", "basamak"), "step": ("Basamak", "basamak"), "kerb": ("Bordür", "basamak"),
+    "basamak": ("Basamak", "basamak"), "merdiven": ("Merdiven", "basamak"), "bordur": ("Bordür", "basamak"),
+    "hole": ("Çukur", "cukur"), "crack": ("Bozuk zemin", "cukur"), "cukur": ("Çukur", "cukur"),
+    "cone": ("Trafik konisi", "yol_calismasi"), "barrier": ("Bariyer", "yol_calismasi"),
+    "construction": ("Yol çalışması", "yol_calismasi"), "yol_calismasi": ("Yol çalışması", "yol_calismasi"),
+    "direk": ("Direk", "direk"),
+}
+
+# Sabit sokak eşyaları yalnızca YAKINDAYSA sesli uyarı verir (uzaktaki levha/ağaç için konuşmasın)
+QUIET_UNLESS_CLOSE = {"pole", "bollard", "street lamp", "traffic sign", "traffic light", "tree", "bench",
+                      "trash can", "fire hydrant", "chair", "table", "potted plant", "stop sign", "parking meter"}
 
 
 def label_for(cls_name: str) -> tuple[str, str]:
     key = cls_name.strip().lower()
-    return LABELS.get(key, (cls_name, "direk"))
+    return OBSTACLES.get(key) or EXTRA_LABELS.get(key) or (cls_name, "direk")
 
 
 # ---------------------------------------------------------------------------
-# Cihaz seçimi: NVIDIA (CUDA) → Apple (MPS) → CPU
+# Donanım seçimi: NVIDIA (CUDA) → Apple (MPS) → CPU
 # ---------------------------------------------------------------------------
 def pick_device(requested: str) -> str:
     import torch
@@ -102,11 +124,42 @@ def device_label(device: str) -> str:
     return "CPU"
 
 
+def prepare_model(model_path: str, base: str) -> str:
+    """engelsizrota-yoloe*.pt yoksa: YOLOE tabanını indir, engel listesini göm, kaydet (bir kez, internet gerekir)."""
+    p = Path(model_path)
+    if p.exists() or not p.name.startswith("engelsizrota-yoloe"):
+        return model_path
+    from ultralytics import YOLOE
+    print(f"İlk kurulum: {base} indiriliyor ve {len(VOCAB)} engel türü modele gömülüyor…")
+    print("(Bir kez metin kodlayıcı da indirilir, yaklaşık 250 MB. Sonraki açılışlar internetsiz çalışır.)")
+    m = YOLOE(base)
+    m.set_classes(VOCAB)
+    m.save(str(p))
+    print(f"Kaydedildi: {p}")
+    return model_path
+
+
+def mask_polygon(poly_px: np.ndarray, w: int, h: int, max_pts: int = 40) -> list | None:
+    if poly_px is None or len(poly_px) < 3:
+        return None
+    cnt = poly_px.reshape(-1, 1, 2).astype(np.float32)
+    eps = 0.004 * cv2.arcLength(cnt, True)
+    approx = cv2.approxPolyDP(cnt, eps, True).reshape(-1, 2)
+    while len(approx) > max_pts:
+        eps *= 1.6
+        approx = cv2.approxPolyDP(cnt, eps, True).reshape(-1, 2)
+    if len(approx) < 3:
+        return None
+    return [[round(float(x) / w, 4), round(float(y) / h, 4)] for x, y in approx]
+
+
 class Detector:
-    """YOLOv8 modelini bir kez yükler; aynı anda tek çıkarım yapar (GPU için güvenli)."""
+    """Modeli bir kez yükler; aynı anda tek çıkarım yapar (GPU için güvenli)."""
 
     def __init__(self, model_path: str, device: str, conf: float, imgsz: int):
         self.model = YOLO(model_path)
+        self.kind = type(self.model).__name__  # YOLO / YOLOE / YOLOWorld
+        self.n_classes = len(self.model.names)
         self.device, self.conf, self.imgsz = device, conf, imgsz
         self.lock = threading.Lock()
         self.model.predict(np.zeros((480, 640, 3), np.uint8), device=device, imgsz=imgsz, verbose=False)  # ısınma
@@ -117,35 +170,39 @@ class Detector:
             res = self.model.predict(img, device=self.device, conf=self.conf, imgsz=self.imgsz, verbose=False)[0]
             ms = (time.perf_counter() - t0) * 1000
         h, w = img.shape[:2]
+        polys = res.masks.xy if getattr(res, "masks", None) is not None else None
         dets = []
         if res.boxes is not None:
-            for box in res.boxes:
+            for i, box in enumerate(res.boxes):
                 x1, y1, x2, y2 = box.xyxy[0].tolist()
                 cls_name = res.names[int(box.cls[0])]
                 tr, haz = label_for(cls_name)
                 nx, ny, nw, nh = x1 / w, y1 / h, (x2 - x1) / w, (y2 - y1) / h
                 cx = nx + nw / 2
                 clock = "Saat 11" if cx < 0.38 else ("Saat 1" if cx > 0.62 else "Saat 12")
-                dets.append({
-                    "cls": cls_name, "label": tr, "type": haz, "conf": round(float(box.conf[0]), 3),
-                    "bbox": [round(nx, 4), round(ny, 4), round(nw, 4), round(nh, 4)],
-                    "clock": clock, "level": "crit" if nh > 0.48 else "warn",
-                })
-        # Önce yakın (kritik), sonra büyük kutular
-        dets.sort(key=lambda d: (d["level"] != "crit", -(d["bbox"][2] * d["bbox"][3])))
+                d = {"cls": cls_name, "label": tr, "type": haz, "conf": round(float(box.conf[0]), 3),
+                     "bbox": [round(nx, 4), round(ny, 4), round(nw, 4), round(nh, 4)],
+                     "clock": clock, "level": "crit" if (nh > 0.48 or (y2 / h > 0.92 and nw > 0.3)) else "warn"}
+                if polys is not None and i < len(polys):
+                    poly = mask_polygon(polys[i], w, h)
+                    if poly:
+                        d["poly"] = poly
+                dets.append(d)
+        dets.sort(key=lambda d: (d["level"] != "crit", -(d["bbox"][2] * d["bbox"][3])))  # önce yakın, sonra büyük
         return dets, ms
 
 
 class AlertState:
-    """Haritaya işlemeden önce aynı engelin art arda en az 3 karede görülmesini bekler."""
+    """Sesli uyarıyı seçer; haritaya işlemek için aynı engelin art arda 3 karede görülmesini bekler."""
 
-    def __init__(self):
-        self.type, self.n = None, 0
+    def __init__(self, map_conf: float):
+        self.type, self.n, self.map_conf = None, 0, map_conf
 
     def payload(self, dets: list[dict], ms: float) -> dict:
         alert = None
-        if dets:
-            top = dets[0]
+        speakable = [d for d in dets if d["level"] == "crit" or d["cls"].lower() not in QUIET_UNLESS_CLOSE]
+        if speakable:
+            top = speakable[0]
             persons = sum(1 for d in dets if d["cls"] == "person")
             text = f'{top["clock"]} yönünde {top["label"]} algılandı' + (", çok yakın!" if top["level"] == "crit" else "")
             cand = top["type"]
@@ -153,13 +210,14 @@ class AlertState:
                 cand = "kalabalik" if persons >= 3 else None
                 if persons >= 3:
                     text = f'{top["clock"]} yönünde kalabalık, {persons} kişi'
-            if cand and (top["level"] == "crit" or cand == "kalabalik"):
+            if cand and (top["level"] == "crit" or cand in ("kalabalik", "cukur", "basamak", "yol_calismasi")):
                 self.n = self.n + 1 if self.type == cand else 1
                 self.type = cand
             else:
                 self.type, self.n = None, 0
-            alert = {"level": top["level"], "text": text,
-                     "autoHazard": cand if self.n >= 3 else None, "conf": top["conf"]}
+            ok = self.n >= 3 and top["conf"] >= self.map_conf
+            alert = {"level": top["level"], "text": text, "autoHazard": cand if ok else None,
+                     "conf": top["conf"], "mapOk": ok}
         else:
             self.type, self.n = None, 0
         return {"type": "detections", "detections": dets, "alert": alert, "infer_ms": round(ms, 1)}
@@ -169,14 +227,13 @@ class AlertState:
 # İsteğe bağlı sunucu kamerası (--source): okuma + yayın
 # ---------------------------------------------------------------------------
 class CameraSource:
-    def __init__(self, source: str, detector: Detector, loop: asyncio.AbstractEventLoop):
+    def __init__(self, source: str, detector: Detector, loop: asyncio.AbstractEventLoop, map_conf: float):
         self.source = int(source) if source.isdigit() else source
         self.detector, self.loop = detector, loop
-        self.frame = None
-        self.jpeg = None
+        self.frame, self.jpeg = None, None
         self.lock = threading.Lock()
         self.subscribers: set[asyncio.Queue] = set()
-        self.state = AlertState()
+        self.state = AlertState(map_conf)
         self.running = True
         threading.Thread(target=self._read_loop, daemon=True).start()
         threading.Thread(target=self._detect_loop, daemon=True).start()
@@ -240,27 +297,31 @@ def create_app(args) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app):
         device = pick_device(args.device)
-        state["device"] = device
         state["device_label"] = device_label(device)
-        print(f"Model yükleniyor: {args.model} → {state['device_label']}")
-        state["detector"] = Detector(args.model, device, args.conf, args.imgsz)
-        state["camera"] = CameraSource(args.source, state["detector"], asyncio.get_running_loop()) if args.source else None
-        print_banner(args, state["device_label"])
+        model_path = prepare_model(args.model, args.base)
+        print(f"Model yükleniyor: {model_path} → {state['device_label']}")
+        state["detector"] = Detector(model_path, device, args.conf, args.imgsz)
+        state["camera"] = (CameraSource(args.source, state["detector"], asyncio.get_running_loop(), args.map_conf)
+                           if args.source else None)
+        print_banner(args, state["device_label"], state["detector"])
         yield
         if state.get("camera"):
             state["camera"].running = False
 
-    app = FastAPI(title="EngelsizRota Legion YOLOv8", lifespan=lifespan)
+    app = FastAPI(title="EngelsizRota YOLO sunucusu", lifespan=lifespan)
 
     @app.get("/")
     async def index():
         if page.exists():
             return FileResponse(page, headers={"Cache-Control": "no-store"})
-        return JSONResponse({"error": "index.html bulunamadı (server.py, index.html'in yanındaki legion-server klasöründe olmalı)"}, 404)
+        return JSONResponse({"error": "index.html bulunamadı (server.py, index.html'in yanındaki yolo-server klasöründe olmalı)"}, 404)
 
     @app.get("/health")
     async def health():
-        return {"ok": True, "model": args.model, "device": state.get("device_label"), "source": args.source or "tarayıcı kareleri"}
+        det = state.get("detector")
+        return {"ok": True, "model": args.model, "kind": det.kind if det else None,
+                "classes": det.n_classes if det else None, "device": state.get("device_label"),
+                "source": args.source or "tarayıcı kareleri"}
 
     @app.get("/capture")
     async def capture():
@@ -294,13 +355,14 @@ def create_app(args) -> FastAPI:
         detector: Detector = state["detector"]
         cam: CameraSource | None = state.get("camera")
         loop = asyncio.get_running_loop()
-        alert_state = AlertState()
+        alert_state = AlertState(args.map_conf)
         latest = {"frame": None, "t": 0.0}
         new_frame = asyncio.Event()
         cam_q: asyncio.Queue = asyncio.Queue(maxsize=1)
         if cam:
             cam.subscribers.add(cam_q)
-        await ws.send_text(json.dumps({"type": "hello", "model": Path(args.model).name, "device": state["device_label"],
+        await ws.send_text(json.dumps({"type": "hello", "model": Path(args.model).name, "kind": detector.kind,
+                                       "classes": detector.n_classes, "device": state["device_label"],
                                        "source": args.source or "browser"}, ensure_ascii=False))
 
         async def reader():
@@ -361,26 +423,29 @@ def lan_ip() -> str | None:
         return None
 
 
-def print_banner(args, dev_label: str):
+def print_banner(args, dev_label: str, det: Detector):
     ip = lan_ip()
-    print("\n" + "=" * 64)
-    print(" EngelsizRota · Legion YOLOv8 sunucusu hazır")
-    print(f"  Model : {args.model}")
+    print("\n" + "=" * 66)
+    print(" EngelsizRota · YOLO sunucusu hazır")
+    print(f"  Model  : {args.model}  ({det.kind}, {det.n_classes} sınıf)")
     print(f"  Donanım: {dev_label}")
-    print(f"  Kaynak: {args.source or 'tarayıcıdan gelen kareler'}")
+    print(f"  Kaynak : {args.source or 'tarayıcıdan gelen kareler'}")
     print(f"  Bu bilgisayarda : http://localhost:{args.port}   (WebSocket: ws://localhost:{args.port}/ws)")
     if ip:
         print(f"  Aynı ağdaki cihazlar: http://{ip}:{args.port}   (WebSocket: ws://{ip}:{args.port}/ws)")
     if args.source:
         print(f"  Kamera akışı : http://localhost:{args.port}/stream")
-    print("=" * 64 + "\n")
+    print("=" * 66 + "\n")
 
 
 def main():
-    ap = argparse.ArgumentParser(description="EngelsizRota Legion YOLOv8 sunucusu")
-    ap.add_argument("--model", default="yolov8n.pt", help="YOLOv8 ağırlıkları (ör. yolov8n.pt, yolov8s.pt, best.pt)")
+    ap = argparse.ArgumentParser(description="EngelsizRota YOLO sunucusu")
+    ap.add_argument("--model", default="engelsizrota-yoloe.pt",
+                    help="engelsizrota-yoloe.pt (varsayılan, ilk açılışta oluşturulur) | yolov8n.pt | best.pt …")
+    ap.add_argument("--base", default="yoloe-26s-seg.pt", help="engelsizrota-yoloe için temel: yoloe-26n/s/m/l-seg.pt")
     ap.add_argument("--device", default="auto", help="auto | cuda:0 | mps | cpu")
-    ap.add_argument("--conf", type=float, default=0.5, help="en düşük güven eşiği (0-1)")
+    ap.add_argument("--conf", type=float, default=0.2, help="tespit eşiği (açık sözcüklü modelde 0.2 önerilir)")
+    ap.add_argument("--map-conf", type=float, default=0.35, help="haritaya otomatik işleme için en düşük güven")
     ap.add_argument("--imgsz", type=int, default=640, help="model giriş boyutu")
     ap.add_argument("--source", default=None, help="isteğe bağlı: 0 (webcam) veya Deneyap URL'si")
     ap.add_argument("--host", default="0.0.0.0")
