@@ -21,6 +21,10 @@ Object detection runs on the device's own GPU in the browser — no server or IP
 - Lenovo Legion Glasses için Gözlük HUD modu
 - GeoJSON engel raporu
 
+## Legion / Mac YOLOv8 sunucusu (isteğe bağlı)
+Daha güçlü model veya kendi eğittiğiniz model için `legion-server/` klasöründeki sunucuyu kullanın:
+Windows'ta `baslat-windows.bat`, Mac'te `baslat-mac.command`. Ayrıntılar: [legion-server/README.md](legion-server/README.md).
+
 ## Yerel donanım modu / Local hardware mode
 Deneyap Kart kamerası, mesafe sensörü ve Lenovo Legion YOLOv8 sunucusu yerel ağda `http://` ile çalışır.
 Tarayıcılar `https://` sayfadan `http://` cihazlara erişimi engellediği için bu modlar

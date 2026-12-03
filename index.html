@@ -441,7 +441,7 @@ $('camMode').value = store.get('camMode', 'stream');
 $('sensUrl').value = store.get('sensUrl','');
 $('aiConf').value = store.get('aiConf', 65);
 $('autoMapOn').checked = store.get('autoMapOn', true);
-$('sendFrames').checked = store.get('sendFrames', false);
+$('sendFrames').checked = store.get('sendFrames', true);
 $('mlMode').value = store.get('mlMode', 'browser');
 
 function stat(id, cls, text){ const e=$(id); e.className = cls; e.textContent=text; }
@@ -522,7 +522,8 @@ setInterval(()=>{
     if(activeMedia===cam && $('camMode').value==='stream') camTxt = 'canlı';
     else camTxt = camFrames + ' FPS';
   }
-  const ml = $('mlMode').value==='browser' && cocoModel && camOK ? ` · ML ${mlFrames}/sn${lastInferMs? ' ('+Math.round(lastInferMs)+' ms)':''}` : '';
+  const mlOn = ($('mlMode').value==='browser' && cocoModel && camOK) || ($('mlMode').value==='legion' && aiConnected);
+  const ml = mlOn ? ` · ${$('mlMode').value==='legion'?'YOLOv8':'ML'} ${mlFrames}/sn${lastInferMs? ' ('+Math.round(lastInferMs)+' ms)':''}` : '';
   $('fpsBadge').textContent = 'Kamera ' + camTxt + ml;
   camFrames = 0; mlFrames = 0;
 }, 1000);
@@ -862,7 +863,7 @@ function processCocoPreds(preds){
 function stopBrowserMl(){ mlLoopToken++; }
 
 /* ---------- 2) Lenovo Legion GPU (YOLOv8 WebSocket) ---------- */
-let aiWs = null, aiConnected = false, sendTimer = null;
+let aiWs = null, aiConnected = false, sendTimer = null, legionInfo = null;
 const sendCanvas = document.createElement('canvas');
 
 function defaultWsUrl(){
@@ -908,7 +909,18 @@ function connectLegionAi(){
     };
     aiWs.onmessage = (ev)=>{
       if(typeof ev.data !== 'string') return;
-      try{ handleAiPayload(JSON.parse(ev.data), 'YOLOv8'); }catch(e){}
+      let data; try{ data = JSON.parse(ev.data); }catch(e){ return; }
+      if(data.type === 'hello'){
+        legionInfo = data;
+        const hw = /GPU/.test(data.device||'') ? 'GPU' : 'CPU';
+        $('telAi').textContent = 'YOLOv8 · ' + hw;
+        stat('stAi','ai-on','AI: YOLOv8 ('+hw+')');
+        $('mlStatusText').textContent = 'Durum: YOLOv8 (' + (data.model||'') + ') çalışıyor — ' + (data.device||'') + '. ' +
+          (data.source==='browser' ? ($('sendFrames').checked ? 'Bu sayfanın kamera kareleri gönderiliyor.' : 'Kare gönderme kapalı: kutuyu işaretleyin ve kamerayı başlatın.') : 'Sunucu kamerası: ' + data.source);
+        return;
+      }
+      if(data.infer_ms != null){ mlFrames++; lastInferMs = data.infer_ms; }
+      handleAiPayload(data, 'YOLOv8');
     };
     aiWs.onerror = ()=>{
       stat('stAi','off','AI: Legion hatası');
